@@ -7,14 +7,14 @@ export function apiHandleError(e: unknown, context: string) {
   console.error(`[api] ${context}`, e);
   const msg = e instanceof Error ? e.message : String(e);
   if (
-    msg.includes("NODE_MODULE_VERSION") ||
-    msg.includes("better_sqlite3") ||
-    msg.includes("better-sqlite3")
+    msg.includes("ECONNREFUSED") ||
+    msg.includes("connect ECONNREFUSED") ||
+    msg.includes("database server")
   ) {
     return NextResponse.json(
       {
         error:
-          "SQLite ドライバ（better-sqlite3）が現在の Node.js と一致していません。プロジェクト直下で `npm rebuild better-sqlite3` を実行し、開発サーバーを再起動してください。",
+          "データベースに接続できません。DATABASE_URL が正しいか、PostgreSQL が起動しているか確認してください。",
       },
       { status: 500 },
     );

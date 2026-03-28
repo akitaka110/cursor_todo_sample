@@ -2,16 +2,19 @@
 
 複数人でタスクを共有できる、Trello 風のシンプルなタスク管理アプリです。ログインなしでプロジェクトを作成し、To Do / Doing / Done の列でタスクを管理できます。
 
+**本番（Vercel）では PostgreSQL** を使います。ローカル開発も同じく PostgreSQL 接続 URL（[Neon](https://neon.tech/) の無料枠など）を `.env` に設定してください。
+
 ## 技術スタック
 
 | 区分 | 技術 |
 |------|------|
 | フレームワーク | [Next.js](https://nextjs.org/) 16（App Router） |
+| ホスティング | [Vercel](https://vercel.com/)（想定） |
 | 言語 | TypeScript |
 | UI | React 19、Tailwind CSS 4 |
-| データベース | SQLite（ファイル `dev.db`） |
+| データベース | **PostgreSQL**（サーバーレス向け） |
 | ORM | [Prisma](https://www.prisma.io/) 7 |
-| SQLite ドライバ | [better-sqlite3](https://github.com/WiseLibs/better-sqlite3)（Prisma Driver Adapter） |
+| DB ドライバ | [`pg`](https://node-postgres.com/) + [`@prisma/adapter-pg`](https://www.prisma.io/docs/orm/overview/databases/database-drivers#postgresql) |
 | ドラッグ＆ドロップ | [@hello-pangea/dnd](https://github.com/hello-pangea/dnd) |
 | 日付表示 | [date-fns](https://date-fns.org/) |
 
@@ -24,7 +27,6 @@
 - **担当者**・**期限**の設定（プロジェクトメンバーから担当者を選択）
 - **メンバー招待**（招待リンクの発行と `/invite/[token]` からの参加）
 - API エラー時の **JSON 応答**（未処理例外で HTML が返らないよう一部ルートでハンドリング）
-- **better-sqlite3** と Node.js の ABI 不一致時の案内（`npm run rebuild:native`）
 
 ※ ログイン、コメント、通知、ラベルは未実装です。
 
@@ -32,29 +34,31 @@
 
 ### 前提
 
-- Node.js（推奨: プロジェクトで使用している版に合わせる）
+- Node.js（推奨: 20 以上）
 - npm
+- **PostgreSQL** に接続できる URL（ローカル Docker / [Neon](https://neon.tech/) など）
 
-### セットアップ
+### ローカルセットアップ
 
 ```bash
 git clone https://github.com/akitaka110/cursor_todo_sample.git
 cd cursor_todo_sample
 cp .env.example .env
+# .env の DATABASE_URL を実際の PostgreSQL 接続文字列に書き換える（Neon ならダッシュボードの「Connection string」）
 npm install
+npm run build
+# または開発時のみ:
 npx prisma migrate deploy
 npm run dev
 ```
 
 ブラウザで [http://localhost:3000](http://localhost:3000) を開きます。
 
-初回や `schema.prisma` を変更した場合は、マイグレーションを適用してください。
+スキーマを変えたあとはマイグレーションを作成・適用します。
 
 ```bash
 npx prisma migrate dev
 ```
-
-（クローン直後で `migrate deploy` で十分な場合もあります。）
 
 ### アプリの操作の流れ
 
@@ -63,7 +67,26 @@ npx prisma migrate dev
 3. 各列の「＋ 追加」でタスクを作成します。**カードをドラッグ**して列を移動できます。**編集** から詳細・担当者・期限を変更します。
 4. **招待リンクを発行** し、URL を共有すると他の人も表示名を入れて同じボードに参加できます。
 
-### 本番ビルド
+### Vercel へデプロイ
+
+Vercel のサーバーレス環境では **ファイル SQLite は使えない**ため、本リポジトリは **PostgreSQL 前提**です。
+
+1. **[Neon](https://neon.tech/)**（または Supabase 等）でプロジェクトを作成し、**接続文字列**（`postgresql://...?sslmode=require` 形式）をコピーします。
+2. [Vercel ダッシュボード](https://vercel.com/dashboard) で対象プロジェクトを開き、**Settings → Environment Variables** に次を追加します。  
+   - **Name:** `DATABASE_URL`  
+   - **Value:** 手順 1 の接続文字列  
+   - **Environments:** Production / Preview / Development すべてにチェック推奨
+3. ビルドコマンド `npm run build` のなかで **`prisma migrate deploy`** が実行され、上記 DB にテーブルが作成されます。
+4. Git と連携している場合は main へプッシュすると自動デプロイされます。CLI の場合はプロジェクト直下で次を実行します。
+
+```bash
+npx vercel link    # 初回のみ
+npx vercel deploy --prod
+```
+
+**注意:** Vercel 上に `DATABASE_URL` が未設定のままだと、ビルドの `prisma migrate deploy` で失敗します。必ず手順 2 を先に行ってください。
+
+### 本番ビルド（ローカル確認）
 
 ```bash
 npm run build
@@ -73,14 +96,8 @@ npm start
 ## 補足
 
 - **認証はありません。** プロジェクト ID や招待 URL を知っている人がボードを閲覧・編集できます。本番利用時は認証・権限の設計を別途検討してください。
-- **SQLite** は単一ファイルのため、複数サーバーでの水平スケールや同時書き込み heavy な用途には向きません。
-- Node.js のバージョンを変えたあとに `better-sqlite3` でエラーが出る場合は、次を実行してから `npm run dev` を再起動してください。
-
-  ```bash
-  npm run rebuild:native
-  ```
-
-- `.env` と `dev.db` は **Git に含めません**（`.gitignore` 済み）。クローン後は `.env` を自分で用意し、マイグレーションで DB を作成してください。
+- **PostgreSQL** の接続先は Neon のサーバーレス向け URL（プール付き）を使うと、Vercel の同時実行数に合わせやすくなります。Neon のドキュメントに沿って選んでください。
+- `.env` は **Git に含めません**。`.env.example` を参考に各自で用意してください。
 - Prisma Client の生成物は `app/generated/prisma` に出力されます（`.gitignore` 済み）。`npm install` の `postinstall` で `prisma generate` が走ります。
 
 ## ライセンス

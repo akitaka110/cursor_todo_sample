@@ -68,7 +68,7 @@ export default function Home() {
         j = JSON.parse(text) as typeof j;
       } catch {
         throw new Error(
-          "サーバーが JSON 以外（多くの場合はエラー用 HTML）を返しました。ターミナルに Prisma / better-sqlite3 のエラーが出ていないか確認し、必要なら `npm rebuild better-sqlite3` を実行してください。",
+          "サーバーが JSON 以外（多くの場合はエラー用 HTML）を返しました。ターミナルのログと DATABASE_URL（PostgreSQL）を確認してください。",
         );
       }
       if (!res.ok) throw new Error(j.error || "作成に失敗しました");
